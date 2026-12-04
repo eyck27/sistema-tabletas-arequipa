@@ -30,46 +30,136 @@ class BaseView(ctk.CTkFrame):
         tree.pack(fill="both", expand=True)
         return tree
 
-class EstudiantesView(BaseView):
-    def __init__(self, master, usuario_actual):
-        super().__init__(master, usuario_actual)
-        ctk.CTkLabel(self, text="Gestión de Estudiantes", font=("Segoe UI", 20, "bold")).pack(anchor="w", padx=10, pady=(5, 10))
-
-        form = ctk.CTkFrame(self)
-        form.pack(fill="x", padx=10, pady=5)
-
-        self.ent_dni = ctk.CTkEntry(form, placeholder_text="DNI (8 dígitos)", width=140)
-        self.ent_dni.pack(side="left", padx=5, pady=10)
-        self.ent_nom = ctk.CTkEntry(form, placeholder_text="Nombres", width=180)
-        self.ent_nom.pack(side="left", padx=5, pady=10)
-        self.ent_ape = ctk.CTkEntry(form, placeholder_text="Apellidos", width=180)
-        self.ent_ape.pack(side="left", padx=5, pady=10)
-        self.ent_grado = ctk.CTkEntry(form, placeholder_text="Grado (ej. 3ro)", width=110)
-        self.ent_grado.pack(side="left", padx=5, pady=10)
-        self.ent_sec = ctk.CTkEntry(form, placeholder_text="Sección (ej. A)", width=100)
-        self.ent_sec.pack(side="left", padx=5, pady=10)
-
-        ctk.CTkButton(form, text="Registrar", command=self.guardar, fg_color="#0284C7").pack(side="left", padx=10)
-        self.tree = self.crear_tabla(self, ("ID", "DNI", "Nombres", "Apellidos", "Grado", "Sección"))
+class EstudiantesView(ctk.CTkFrame):
+    def __init__(self, master, usuario=None, **kwargs):
+        super().__init__(master, fg_color="transparent", **kwargs)
+        self.usuario = usuario
+        self._construir_ui()
         self.cargar_datos()
 
-    def cargar_datos(self):
-        for item in self.tree.get_children():
-            self.tree.delete(item)
-        for e in EstudianteService.listar_todos():
-            self.tree.insert("", "end", values=(e.id_estudiante, e.dni, e.nombres, e.apellidos, e.grado, e.seccion))
+    def _construir_ui(self):
+        ctk.CTkLabel(
+            self,
+            text="Gestión de Estudiantes",
+            font=ctk.CTkFont(size=22, weight="bold"),
+        ).pack(anchor="w", pady=(0, 12))
 
-    def guardar(self):
+        # --- Formulario de Registro ---
+        form_frame = ctk.CTkFrame(self)
+        form_frame.pack(fill="x", pady=(0, 10))
+
+        self.entry_dni = ctk.CTkEntry(form_frame, placeholder_text="DNI (8 dígitos)", width=130)
+        self.entry_dni.pack(side="left", padx=6, pady=10)
+
+        self.entry_nombres = ctk.CTkEntry(form_frame, placeholder_text="Nombres", width=160)
+        self.entry_nombres.pack(side="left", padx=6, pady=10)
+
+        self.entry_apellidos = ctk.CTkEntry(form_frame, placeholder_text="Apellidos", width=160)
+        self.entry_apellidos.pack(side="left", padx=6, pady=10)
+
+        self.entry_grado = ctk.CTkEntry(form_frame, placeholder_text="Grado (ej. 3ro)", width=110)
+        self.entry_grado.pack(side="left", padx=6, pady=10)
+
+        self.entry_seccion = ctk.CTkEntry(form_frame, placeholder_text="Sección (ej. A)", width=110)
+        self.entry_seccion.pack(side="left", padx=6, pady=10)
+
+        ctk.CTkButton(
+            form_frame,
+            text="Registrar Estudiante",
+            command=self.registrar,
+        ).pack(side="left", padx=8, pady=10)
+
+        # --- Barra de Baja / Eliminación Lógica ---
+        baja_frame = ctk.CTkFrame(self)
+        baja_frame.pack(fill="x", pady=(0, 12))
+
+        ctk.CTkLabel(
+            baja_frame,
+            text="Dar de baja estudiante por DNI:",
+            font=ctk.CTkFont(weight="bold"),
+        ).pack(side="left", padx=(10, 6), pady=8)
+
+        self.entry_dni_baja = ctk.CTkEntry(
+            baja_frame,
+            placeholder_text="DNI a eliminar (8 dígitos)",
+            width=180,
+        )
+        self.entry_dni_baja.pack(side="left", padx=6, pady=8)
+
+        ctk.CTkButton(
+            baja_frame,
+            text="Dar de Baja Estudiante",
+            fg_color="#B22222",
+            hover_color="#8B0000",
+            command=self.dar_de_baja,
+        ).pack(side="left", padx=8, pady=8)
+
+        # --- Tabla de Estudiantes Activos ---
+        self.tabla_frame = ctk.CTkScrollableFrame(self)
+        self.tabla_frame.pack(fill="both", expand=True)
+
+    def registrar(self):
         try:
             EstudianteService.registrar_estudiante(
-                self.ent_dni.get(), self.ent_nom.get(), self.ent_ape.get(), self.ent_grado.get(), self.ent_sec.get()
+                self.entry_dni.get(),
+                self.entry_nombres.get(),
+                self.entry_apellidos.get(),
+                self.entry_grado.get(),
+                self.entry_seccion.get(),
             )
             messagebox.showinfo("Éxito", "Estudiante registrado correctamente.")
-            for ent in (self.ent_dni, self.ent_nom, self.ent_ape, self.ent_grado, self.ent_sec):
-                ent.delete(0, "end")
+            for entry in (
+                self.entry_dni,
+                self.entry_nombres,
+                self.entry_apellidos,
+                self.entry_grado,
+                self.entry_seccion,
+            ):
+                entry.delete(0, "end")
             self.cargar_datos()
         except Exception as e:
             messagebox.showerror("Error", str(e))
+
+    def dar_de_baja(self):
+        dni = self.entry_dni_baja.get().strip()
+        if not dni:
+            messagebox.showwarning("Atención", "Ingresa el DNI del estudiante que deseas dar de baja.")
+            return
+
+        confirmar = messagebox.askyesno(
+            "Confirmar Baja",
+            f"¿Estás seguro de dar de baja al estudiante con DNI {dni}?\nYa no aparecerá en el padrón activo ni podrá recibir préstamos.",
+        )
+        if not confirmar:
+            return
+
+        try:
+            EstudianteService.eliminar_estudiante(dni)
+            messagebox.showinfo("Éxito", f"Estudiante con DNI {dni} dado de baja correctamente.")
+            self.entry_dni_baja.delete(0, "end")
+            self.cargar_datos()
+        except Exception as e:
+            messagebox.showerror("Error", str(e))
+
+    def cargar_datos(self):
+        for widget in self.tabla_frame.winfo_children():
+            widget.destroy()
+
+        cabeceras = ["ID", "DNI", "Nombres", "Apellidos", "Grado", "Sección"]
+        for col, texto in enumerate(cabeceras):
+            ctk.CTkLabel(
+                self.tabla_frame,
+                text=texto,
+                font=ctk.CTkFont(weight="bold"),
+                text_color="#4CC9F0",
+            ).grid(row=0, column=col, padx=14, pady=6, sticky="w")
+
+        for fila_idx, est in enumerate(EstudianteService.listar_todos(), start=1):
+            valores = [est.id_estudiante, est.dni, est.nombres, est.apellidos, est.grado, est.seccion]
+            for col_idx, val in enumerate(valores):
+                ctk.CTkLabel(self.tabla_frame, text=str(val)).grid(
+                    row=fila_idx, column=col_idx, padx=14, pady=4, sticky="w"
+                )
 
 class TabletasView(BaseView):
     def __init__(self, master, usuario_actual):

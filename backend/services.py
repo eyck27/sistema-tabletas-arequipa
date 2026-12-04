@@ -84,6 +84,36 @@ class EstudianteService:
             return [Estudiante(*row) for row in cursor.fetchall()]
         finally:
             conn.close()
+    @staticmethod
+    def eliminar_estudiante(dni: str):
+        if len(dni.strip()) != 8 or not dni.isdigit():
+            raise ValueError("Ingresa un DNI válido de 8 dígitos.")
+        conn = DatabaseConfig.get_connection()
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                """
+                SELECT COUNT(*) FROM prestamos p
+                INNER JOIN estudiantes e ON p.estudiante_id = e.id_estudiante
+                WHERE e.dni = ? AND p.estado = 'ACTIVO'
+                """,
+                (dni.strip(),),
+            )
+            if cursor.fetchone()[0] > 0:
+                raise ValueError("Operación denegada: el estudiante tiene una tableta prestada actualmente.")
+
+            cursor.execute(
+                "UPDATE estudiantes SET activo = 0 WHERE dni = ? AND activo = 1",
+                (dni.strip(),),
+            )
+            if cursor.rowcount == 0:
+                raise ValueError("No se encontró un estudiante activo con ese DNI.")
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            raise e
+        finally:
+            conn.close()
 
 class TabletaService:
     @staticmethod
